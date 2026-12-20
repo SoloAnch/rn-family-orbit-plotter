@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Complex curve plotter</title>
-<meta name="claude:search" content="A calculator that plots a parametric curve z(t) typed as a complex expression, such as e^(it) + a e^(5it). Sliders change the parameters a, b, k and n, and a play button traces the curve with a moving point and an optional velocity arrow. Up to three bodies, each with its own formula and starting position, such as a looping binary pair and an outer body in a Broucke R4 style three-body picture. Similar to a graphing calculator, epicycle or trochoid plotter. Works offline as a single HTML file.">
+<meta name="claude:search" content="A calculator that plots a parametric curve z(t) typed as a complex expression, such as e^(it) + a e^(5it). Sliders change the parameters a, b, k and n, and a play button traces the curve with a moving point and an optional velocity arrow. Up to three bodies, each with its own formula and starting position, such as a looping binary pair and an outer body in a Broucke R4 style three-body picture. A Newton mode solves the equal-mass three-body equations for Broucke R orbits and overlays the fitted circle model. Similar to a graphing calculator, epicycle or trochoid plotter. Works offline as a single HTML file.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -46,6 +46,8 @@ aside{display:flex;flex-direction:column;gap:16px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
 .xrow{display:grid;grid-template-columns:2.4em minmax(0,1fr) 6em;align-items:center;gap:10px;margin:4px 0}
 .xrow input[type=number]{width:100%;padding:8px}
+.vrow{display:grid;grid-template-columns:3em minmax(0,1fr);gap:10px;align-items:center;margin:4px 0}
+.vrow input{width:100%;padding:8px}
 .row output{text-align:right;font-variant-numeric:tabular-nums}
 .btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #play{background:var(--acc);border-color:var(--acc);color:#101418;min-width:110px}
@@ -67,7 +69,7 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 </section>
 
 <aside>
-<div class="box">
+<div class="box" id="fbox">
 <div id="f1"><label class="h" for="e1"><span class="dot" style="background:var(--b1)"></span>Body 1: z₁(t) =</label>
 <input type="text" id="e1" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off">
 <p class="err" id="r1" role="status"></p></div>
@@ -81,7 +83,7 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 <select id="preset"></select>
 </div>
 
-<div class="box">
+<div class="box" id="bbox">
 <span class="h">Bodies</span>
 <div class="btns"><button id="n1" type="button" aria-pressed="false">1 body</button><button id="n2" type="button" aria-pressed="false">2 bodies</button><button id="n3" type="button" aria-pressed="false">3 bodies</button></div>
 </div>
@@ -97,16 +99,30 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 </div>
 
 <div class="box">
+<label class="chk"><input type="checkbox" id="nw"> Solve Newton's equations (real orbit)</label>
+<div id="nwBox" style="margin-top:8px">
+<label class="h" for="rn">Starting values (Broucke Rₙ)</label>
+<select id="rn" style="width:100%"></select>
+<div class="vrow" style="margin-top:10px"><label for="v1" class="mono">vy₁</label><input type="number" id="v1" step="0.000001"></div>
+<div class="vrow"><label for="v2" class="mono">vy₂</label><input type="number" id="v2" step="0.000001"></div>
+<div class="vrow"><label for="TT" class="mono">T</label><input type="number" id="TT" step="0.000001" min="0.1"></div>
+<p class="note">Equal masses 1 and G = 1. Positions come from x₁ and x₂ above, with x₃ = −(x₁ + x₂) and vy₃ = −(vy₁ + vy₂), as in Broucke's setup. Solved with a fixed-step Runge–Kutta (RK4) method over one period T.</p>
+<label class="chk"><input type="checkbox" id="cm" checked> Show the fitted circle model (dashed)</label>
+<p class="note mono" id="nwInfo" style="white-space:pre-wrap"></p>
+</div>
+</div>
+
+<div class="box">
 <div class="btns">
 <button id="play" type="button">▶ Play</button>
 <button id="rst" type="button">Back to start</button>
 </div>
 <div class="row" style="margin-top:12px"><label for="t">t</label><input type="range" id="t" min="0" max="1" step="0.001" value="0"><output id="to" class="mono">0</output></div>
 <div class="row"><label for="spd">speed</label><input type="range" id="spd" min="0.25" max="3" step="0.25" value="1"><output id="spdo">1×</output></div>
-<div class="tm" style="margin-top:8px"><label for="tm">t goes from 0 to</label><input type="number" id="tm" min="0.1" step="0.5" value="2"><span>π</span></div>
+<div class="tm" id="tmrow" style="margin-top:8px"><label for="tm">t goes from 0 to</label><input type="number" id="tm" min="0.1" step="0.5" value="2"><span>π</span></div>
 </div>
 
-<div class="box">
+<div class="box" id="pbox">
 <span class="h">Parameters</span>
 <div class="row"><label for="a" class="mono">a</label><input type="range" id="a" min="-2" max="2" step="0.01"><output id="ao" class="mono"></output></div>
 <div class="row"><label for="b" class="mono">b</label><input type="range" id="b" min="-2" max="2" step="0.01"><output id="bo" class="mono"></output></div>
@@ -211,7 +227,7 @@ return f}
 //P1
 const KEY2='complex-curve-plotter-v2';
 const D3=['(x1 + x2)/2 e^(it) + (x1 - x2)/2 e^(ikt)','(x1 + x2)/2 e^(it) - (x1 - x2)/2 e^(ikt)','x3 e^(it)'];
-const S={ex:D3.slice(),x:[1.35,.65,-2],a:.35,b:.2,k:5,n:-3,tm:2,spd:1,trail:true,vel:false,u:0,play:false,N:3,link:true};
+const S={ex:D3.slice(),x:[1.35,.65,-2],a:.35,b:.2,k:5,n:-3,tm:2,spd:1,trail:true,vel:false,u:0,play:false,N:3,link:true,nw:false,rn:'0',v:[0.721457,-1.725756],T:5.525768,cm:true};
 const P=[
 {name:'Broucke R4 style: looping pair + outer body',ex:D3,x:[1.35,.65,-2],k:5,N:3},
 {name:'Binary pair only (bodies 1 and 2)',ex:D3,x:[1.35,.65,-2],k:5,N:2},
@@ -224,6 +240,42 @@ const P=[
 {name:'Lissajous figure',ex:['cos(kt) + i sin(nt)'],k:3,n:2,N:1},
 {name:'Spiral',ex:['e^((a + i) t)'],a:.08,tm:6,N:1}];
 $('preset').innerHTML='<option value="">Custom</option>'+P.map((q,j)=>'<option value="'+j+'">'+q.name+'</option>').join('');
+const RN=[['R5',-0.271277,-0.615068,0.721457,-1.725756,5.525768,-2.184951],['R6',-0.292678,-0.611224,0.768028,-1.762647,5.697145,-2.291965],['R7',-0.358240,-0.701194,0.756880,-1.675473,7.235127,-2.077259],['R8',-0.376472,-0.699251,0.795723,-1.707151,7.407289,-2.160975],['R9',-0.322035,-0.572770,0.918662,-1.917779,5.622309,-2.731440],['R10',-0.400366,-0.686557,0.873187,-1.779535,7.529902,-2.355064],['R13',-0.415595,-0.656516,0.987471,-1.899617,7.382385,-2.693591],['R15',-0.430104,-0.652944,1.046544,-1.953855,7.498218,-2.856448],['R21',-0.474635,-0.664418,1.182237,-2.066546,8.092227,-3.218220],['R27',-0.501161,-0.666980,1.300776,-2.173773,8.406854,-3.584915],['R33',-0.515676,-0.662683,1.410273,-2.279331,8.519037,-3.966114],['R51',-0.541779,-0.654227,1.677740,-2.540144,8.713572,-5.003453]];
+$('rn').innerHTML=RN.map((r,j)=>'<option value="'+j+'">'+r[0]+'  (T = '+r[5]+')</option>').join('')+'<option value="">Custom values</option>';
+let NW=null,needInt=false;
+function deriv(s,o){for(let j=0;j<6;j++){o[j]=s[6+j];o[6+j]=0}
+for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const dx=s[2*j]-s[2*i],dy=s[2*j+1]-s[2*i+1],r2=dx*dx+dy*dy,r3=r2*Math.sqrt(r2);
+o[6+2*i]+=dx/r3;o[7+2*i]+=dy/r3;o[6+2*j]-=dx/r3;o[7+2*j]-=dy/r3}}
+function integrate(){
+const x1=S.x[0],x2=S.x[1],v1=S.v[0],v2=S.v[1],T=S.T;
+if(!(T>0)||!isFinite(x1+x2+v1+v2)){NW=null;$('nwInfo').textContent='Enter numbers for x₁, x₂, vy₁, vy₂ and T.';return}
+S.x[2]=-(x1+x2);syncX();
+const s0=[x1,0,x2,0,-(x1+x2),0,0,v1,0,v2,0,-(v1+v2)];
+const steps=Math.min(300000,Math.max(4000,Math.round(T*8000))),h=T/steps,rec=Math.max(1,Math.floor(steps/3000));
+let s=s0.slice();const k1=new Array(12),k2=new Array(12),k3=new Array(12),k4=new Array(12),y=new Array(12);
+const P=[[],[],[]],push=()=>{for(let j=0;j<3;j++)P[j].push([s[2*j],s[2*j+1]])};push();
+let bad=false;
+for(let n=1;n<=steps;n++){
+deriv(s,k1);for(let j=0;j<12;j++)y[j]=s[j]+h/2*k1[j];
+deriv(y,k2);for(let j=0;j<12;j++)y[j]=s[j]+h/2*k2[j];
+deriv(y,k3);for(let j=0;j<12;j++)y[j]=s[j]+h*k3[j];
+deriv(y,k4);for(let j=0;j<12;j++)s[j]+=h/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]);
+if(!isFinite(s[0])){bad=true;break}
+if(n%rec===0||n===steps)push()}
+if(bad){NW=null;$('nwInfo').textContent='The bodies came too close and the solver broke down. Check the values.';dirty=true;return}
+let err=0;for(let j=0;j<12;j++)err+=(s[j]-s0[j])**2;err=Math.sqrt(err);
+const x3=-(x1+x2),v3=-(v1+v2),E=.5*(v1*v1+v2*v2+v3*v3)-1/Math.abs(x1-x2)-1/Math.abs(x1-x3)-1/Math.abs(x2-x3);
+const c=(x1+x2)/2,r=(x1-x2)/2;let M=null,info='';
+if(Math.abs(c)>1e-9&&Math.abs(r)>1e-9){
+const w=(v1+v2)/(2*c),ka=(v1-v2)/(2*r),L=P[0].length-1;M=[[],[],[]];
+for(let i=0;i<=L;i++){const t=T*i/L,A=[c*Math.cos(w*t),c*Math.sin(w*t)],Bq=[r*Math.cos(ka*t),r*Math.sin(ka*t)];
+M[0].push([A[0]+Bq[0],A[1]+Bq[1]]);M[1].push([A[0]-Bq[0],A[1]-Bq[1]]);M[2].push([x3*Math.cos(w*t),x3*Math.sin(w*t)])}
+info='\nFitted circle model: ω = '+w.toFixed(4)+', κ = '+ka.toFixed(4)+'\nLoops per pair body over T: (κ − ω)T/2π = '+((ka-w)*T/(2*PI)).toFixed(3)+'\nTurns of the outer body over T: ωT/2π = '+(w*T/(2*PI)).toFixed(3)}
+let m=0,vm=0;const all=M?P.concat(M):P;for(const Q of all)for(const z of Q)m=Math.max(m,Math.abs(z[0]),Math.abs(z[1]));
+const ds=T/(P[0].length-1);for(const Q of P)for(let i=1;i<Q.length;i++)vm=Math.max(vm,Math.hypot(Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1])/ds);
+NW={P,M,T};R=m*1.15||1;vmax=vm||1;
+$('nwInfo').textContent='Energy E = '+E.toFixed(6)+'\nClosure error after T: '+err.toExponential(2)+info;
+dirty=true}
 const F=[null,null,null],PT=[[],[],[]];let R=1,vmax=1,dirty=true;
 const env={t:0,a:0,b:0,k:0,n:0,x1:0,x2:0,x3:0};
 const setEnv=()=>{env.a=S.a;env.b=S.b;env.k=S.k;env.n=S.n;env.x1=S.x[0];env.x2=S.x[1];env.x3=S.x[2]};
@@ -235,6 +287,7 @@ for(let j=0;j<=N;j++){const z=evf(f,T*j/N);p[j]=z;if(isFinite(z[0])&&isFinite(z[
 const dt=T/N;for(let j=1;j<=N;j++){const s=Math.hypot(p[j][0]-p[j-1][0],p[j][1]-p[j-1][1])/dt;if(isFinite(s))v=Math.max(v,s)}
 return{p,m,v}}
 function sample(){
+if(S.nw){needInt=true;return}
 setEnv();const T=S.tm*PI,N=Math.min(8000,Math.round(1500*Math.max(1,S.tm/2)));let m=0,v=0;
 for(let j=0;j<3;j++){if(j<S.N&&F[j]){const r=samp(F[j],T,N);PT[j]=r.p;m=Math.max(m,r.m);v=Math.max(v,r.v)}else PT[j]=[]}
 R=m>1e-9?m*1.15:1;vmax=v||1;dirty=true}
@@ -260,24 +313,33 @@ cx.strokeStyle=col('--axis');cx.beginPath();cx.moveTo(0,Y(0));cx.lineTo(w,Y(0));
 cx.fillStyle=col('--mut');cx.font='12px Manrope, system-ui, sans-serif';
 for(let g=Math.ceil(-xr/st)*st;g<=xr;g+=st){if(Math.abs(g)>st/2)cx.fillText(nice(g),X(g)+3,Y(0)+14)}
 for(let g=Math.ceil(-yr/st)*st;g<=yr;g+=st){if(Math.abs(g)>st/2)cx.fillText(nice(g)+'i',X(0)+5,Y(g)-4)}
-const B=[];for(let j=0;j<S.N;j++)if(F[j]&&PT[j].length)B.push({j,f:F[j],P:PT[j]});
-if(!B.length){$('ro').textContent='';return}
-const T=S.tm*PI,t=S.u*T;
 const path=(Q,cnt,c,lw)=>{cx.strokeStyle=c;cx.lineWidth=lw;cx.lineJoin='round';cx.lineCap='round';cx.beginPath();let up=true;
 for(let i=0;i<=cnt&&i<Q.length;i++){const z=Q[i];if(!okz(z)){up=true;continue}const x=X(z[0]),y=Y(z[1]);if(up){cx.moveTo(x,y);up=false}else cx.lineTo(x,y)}cx.stroke()};
-const bc=B.map(b=>col('--b'+(b.j+1))),cc=S.N===1?[col('--curve')]:bc,faint=col('--faint');
+let B=[],lab='',tl='';
+if(S.nw){
+if(!NW){$('ro').textContent='';return}
+const L=NW.P[0].length-1,i=Math.round(S.u*L),ds=NW.T/L,i0=Math.max(0,i-1),i1=Math.min(L,i+1);
+B=[0,1,2].map(j=>{const Q=NW.P[j],a=Q[i0],b=Q[i1],dd=(i1-i0)*ds;return{j,P:Q,z:Q[i],v:[(b[0]-a[0])/dd,(b[1]-a[1])/dd]}});
+if(S.cm&&NW.M){cx.setLineDash([4,5]);NW.M.forEach((Q,j)=>path(Q,Q.length-1,col('--b'+(j+1)),1.5));cx.setLineDash([])}
+tl=(S.u*NW.T).toFixed(3);lab='t = '+tl+' of T = '+NW.T}
+else{
+const T=S.tm*PI,t=S.u*T,hh=1e-4;setEnv();
+for(let j=0;j<S.N;j++)if(F[j]&&PT[j].length){const f=F[j],z=evf(f,t),p1=evf(f,t+hh),p0=evf(f,t-hh);B.push({j,P:PT[j],z,v:[(p1[0]-p0[0])/(2*hh),(p1[1]-p0[1])/(2*hh)]})}
+tl=(t/PI).toFixed(2)+'π';lab='t = '+tl}
+if(!B.length){$('ro').textContent='';return}
+const N1=!S.nw&&S.N===1,bc=B.map(b=>col('--b'+(b.j+1))),cc=N1?[col('--curve')]:bc,faint=col('--faint');
 if(S.trail)B.forEach(b=>path(b.P,b.P.length-1,faint,2));
 B.forEach((b,i)=>path(b.P,S.trail?Math.round(S.u*(b.P.length-1)):b.P.length-1,cc[i],2.5));
-setEnv();const zs=B.map(b=>evf(b.f,t));
+const zs=B.map(b=>b.z);
 if(S.link&&B.length>1&&zs.every(okz)){cx.strokeStyle=col('--mut');cx.lineWidth=1.5;cx.setLineDash([5,4]);cx.beginPath();zs.forEach((z,i)=>i?cx.lineTo(X(z[0]),Y(z[1])):cx.moveTo(X(z[0]),Y(z[1])));if(B.length>2)cx.closePath();cx.stroke();cx.setLineDash([])}
-if(S.vel)B.forEach((b,i)=>{const z=zs[i];if(!okz(z))return;const hh=1e-4,p1=evf(b.f,t+hh),p0=evf(b.f,t-hh),v=[(p1[0]-p0[0])/(2*hh),(p1[1]-p0[1])/(2*hh)],k=.35*R/vmax;
+if(S.vel)B.forEach((b,i)=>{const z=b.z,v=b.v;if(!okz(z)||!isFinite(v[0]))return;const k=.35*R/vmax;
 const x0=X(z[0]),y0=Y(z[1]),x1=X(z[0]+v[0]*k),y1=Y(z[1]+v[1]*k),an=Math.atan2(y1-y0,x1-x0);
 cx.strokeStyle=bc[i];cx.fillStyle=bc[i];cx.lineWidth=2.5;cx.beginPath();cx.moveTo(x0,y0);cx.lineTo(x1,y1);cx.stroke();
 cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x1-10*Math.cos(an-.4),y1-10*Math.sin(an-.4));cx.lineTo(x1-10*Math.cos(an+.4),y1-10*Math.sin(an+.4));cx.closePath();cx.fill()});
 cx.font='700 13px Manrope, system-ui, sans-serif';
 zs.forEach((z,i)=>{if(!okz(z))return;const x=X(z[0]),y=Y(z[1]);cx.fillStyle=bc[i];cx.beginPath();cx.arc(x,y,6,0,2*PI);cx.fill();cx.fillText(String(B[i].j+1),x+8,y-8)});
-$('ro').innerHTML='t = '+(t/PI).toFixed(2)+'π'+zs.map((z,i)=>'\n<span style="color:var(--b'+(B[i].j+1)+')">●</span> Body '+(B[i].j+1)+': z'+(B[i].j+1)+' = '+fc(z)).join('');
-$('to').textContent=(t/PI).toFixed(2)+'π'}
+$('ro').innerHTML=lab+zs.map((z,i)=>'\n<span style="color:var(--b'+(B[i].j+1)+')">●</span> Body '+(B[i].j+1)+': z'+(B[i].j+1)+' = '+fc(z)).join('');
+$('to').textContent=tl}
 const fp=x=>Number.isInteger(x)?String(x):x.toFixed(2);
 function save(){try{localStorage.setItem(KEY2,JSON.stringify(S))}catch(e){}}
 function playBtn(){$('play').textContent=S.play?'❚❚ Pause':'▶ Play'}
@@ -287,17 +349,21 @@ $('xn').textContent=S.N<3?'Body '+(S.N===1?'1 starts':'1 and 2 start')+' at the 
 $('balB').style.display=S.N===3?'':'none'}
 function bodiesUI(){
 for(let j=1;j<=3;j++){$('n'+j).setAttribute('aria-pressed',String(S.N===j));$('f'+j).style.display=j<=S.N?'':'none';$('xr'+j).style.display=j<=S.N?'':'none'}
-xNote();dirty=true}
+const nw=S.nw;$('nwBox').style.display=nw?'':'none';
+for(const id of['fbox','bbox','pbox','tmrow'])$(id).style.display=nw?'none':'';
+if(nw)for(let j=1;j<=3;j++){$('f'+j).style.display='';$('xr'+j).style.display=''}
+$('x3').readOnly=nw;$('x3r').disabled=nw;
+xNote();if(nw)$('balB').style.display='none';dirty=true}
 function syncX(){for(let j=0;j<3;j++){$('x'+(j+1)).value=S.x[j];$('x'+(j+1)+'r').value=S.x[j]}xNote()}
 function syncUI(){
 for(let j=0;j<3;j++)$('e'+(j+1)).value=S.ex[j];
 for(const x of['a','b','k','n']){$(x).value=S[x];$(x+'o').textContent=fp(S[x])}
 $('tm').value=S.tm;$('spd').value=S.spd;$('spdo').textContent=S.spd+'×';
-$('trail').checked=S.trail;$('vel').checked=S.vel;$('link').checked=S.link;$('t').value=S.u;playBtn();syncX();bodiesUI()}
+$('trail').checked=S.trail;$('vel').checked=S.vel;$('link').checked=S.link;$('t').value=S.u;$('nw').checked=S.nw;$('cm').checked=S.cm;$('rn').value=S.rn;$('v1').value=S.v[0];$('v2').value=S.v[1];$('TT').value=S.T;playBtn();syncX();bodiesUI()}
 for(let j=0;j<3;j++){
 $('e'+(j+1)).addEventListener('input',e=>{S.ex[j]=e.target.value;$('preset').value='';compile();save()});
-$('x'+(j+1)).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S.x[j]=v;$('x'+(j+1)+'r').value=v;xNote();sample();save()});
-$('x'+(j+1)+'r').addEventListener('input',e=>{S.x[j]=+e.target.value;$('x'+(j+1)).value=S.x[j];xNote();sample();save()});
+$('x'+(j+1)).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;if(S.nw){S.rn='';$('rn').value=''}S.x[j]=v;$('x'+(j+1)+'r').value=v;xNote();sample();save()});
+$('x'+(j+1)+'r').addEventListener('input',e=>{if(S.nw){S.rn='';$('rn').value=''}S.x[j]=+e.target.value;$('x'+(j+1)).value=S.x[j];xNote();sample();save()});
 $('n'+(j+1)).addEventListener('click',()=>{S.N=j+1;bodiesUI();sample();save()})}
 $('bal').addEventListener('click',()=>{S.x[2]=+(-(S.x[0]+S.x[1])).toFixed(4);syncX();sample();save()});
 $('preset').addEventListener('change',e=>{const q=P[+e.target.value];if(!q)return;
@@ -314,12 +380,18 @@ $('play').addEventListener('click',()=>{S.play=!S.play;if(S.play&&S.u>=.999)S.u=
 $('rst').addEventListener('click',()=>{S.u=0;$('t').value=0;dirty=true;save()});
 $('png').addEventListener('click',()=>{try{cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orbit.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)})}catch(e){$('msg').textContent='Saving is blocked here. Open the file in your own browser to save pictures.'}});
 $('cp').addEventListener('click',()=>{
-let txt='';for(let j=0;j<S.N;j++)txt+='z'+(j+1)+'(t) = '+S.ex[j]+'\n';
+let txt='';if(S.nw){txt='Newton mode: x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', vy1 = '+S.v[0]+', vy2 = '+S.v[1]+', vy3 = '+(-(S.v[0]+S.v[1]))+', T = '+S.T+'\n'+$('nwInfo').textContent;try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Values copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}return}
+for(let j=0;j<S.N;j++)txt+='z'+(j+1)+'(t) = '+S.ex[j]+'\n';
 txt+='(x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', a = '+fp(S.a)+', b = '+fp(S.b)+', k = '+S.k+', n = '+S.n+', 0 ≤ t ≤ '+S.tm+'π)';
 try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Formulas copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}});
+$('nw').addEventListener('change',e=>{S.nw=e.target.checked;S.u=0;$('t').value=0;bodiesUI();if(S.nw)needInt=true;else{sample()}save()});
+$('rn').addEventListener('change',e=>{S.rn=e.target.value;const r=RN[+S.rn];if(S.rn!==''&&r){S.x[0]=r[1];S.x[1]=r[2];S.v=[r[3],r[4]];S.T=r[5];$('v1').value=r[3];$('v2').value=r[4];$('TT').value=r[5];S.u=0;$('t').value=0}needInt=true;save()});
+for(const [id,fn] of [['v1',v=>{S.v[0]=v}],['v2',v=>{S.v[1]=v}],['TT',v=>{S.T=v}]])$(id).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;fn(v);S.rn='';$('rn').value='';needInt=true;save()});
+$('cm').addEventListener('change',e=>{S.cm=e.target.checked;dirty=true;save()});
 let last=0;
 function frame(ts){const dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;
 if(S.play){S.u=(S.u+dt*S.spd/8)%1;$('t').value=S.u;dirty=true}
+if(needInt){needInt=false;integrate()}
 if(dirty){draw();dirty=false}
 requestAnimationFrame(frame)}
 const ro=new ResizeObserver(()=>{dirty=true});ro.observe(cv);
@@ -331,7 +403,8 @@ if(!o){try{o=JSON.parse(localStorage.getItem(KEY2)||'null')}catch(e){}}
 if(o&&Array.isArray(o.ex))Object.assign(S,o);else S.play=true;
 S.N=[1,2,3].includes(S.N)?S.N:3;
 for(let j=0;j<3;j++){if(typeof S.ex[j]!=='string')S.ex[j]=D3[j];if(!isFinite(S.x[j]))S.x[j]=[1.35,.65,-2][j]}
-syncUI();compile();requestAnimationFrame(frame)}
+if(!Array.isArray(S.v)||S.v.length<2)S.v=[0.721457,-1.725756];if(!(S.T>0))S.T=5.525768;
+syncUI();compile();if(S.nw)needInt=true;requestAnimationFrame(frame)}
 const H=window.claude?.hot;
 H?.snapshot?.(()=>S);
 if(H?.ready)H.ready(start);else start(H?.data??{});
