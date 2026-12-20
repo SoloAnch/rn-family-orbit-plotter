@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Complex curve plotter</title>
+<meta name="claude:search" content="A calculator that plots a parametric curve z(t) typed as a complex expression, such as e^(it) + a e^(5it). Sliders change the parameters a, b, k and n, and a play button traces the curve with a moving point and an optional velocity arrow. Up to three bodies, each with its own formula and starting position, such as a looping binary pair and an outer body in a Broucke R4 style three-body picture. Similar to a graphing calculator, epicycle or trochoid plotter. Works offline as a single HTML file.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#56606b,#9aa4ae);--line:light-dark(#dfe3e8,#2a3038);--panel:light-dark(#f4f5f7,#171c22);--grid:light-dark(#eceef1,#1b2128);--axis:light-dark(#aeb6bf,#46505b);--curve:light-dark(#1f4fd1,#7fb0ff);--faint:light-dark(#cdd8f6,#26355a);--pt:light-dark(#d9381e,#ff7a5c);--b1:light-dark(#d9381e,#ff7a5c);--b2:light-dark(#7b3fe4,#b69cff);--b3:light-dark(#0b8457,#4fd1a0);--b4:light-dark(#b86e00,#ffc061);--b5:light-dark(#c2187a,#ff7ab8);--b6:light-dark(#0a7ea4,#5cc8f0);--acc:#ffd84a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px Manrope,system-ui,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--curve);outline-offset:2px}
+input[type=text],input[type=number],select{font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;height:32px;accent-color:var(--curve)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1240px;margin:auto;padding:22px clamp(16px,4vw,40px) 6px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.05;margin:0 0 6px;font-weight:700}
+header p{margin:0;color:var(--mut);max-width:62ch}
+</style>
+<header>
+<h1>Complex curve plotter</h1>
+<p>Type each body's curve as a complex expression, set the starting positions and sliders, and press play to watch bodies 1, 2 and 3 trace their paths.</p>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;max-width:1240px;margin:auto;padding:14px clamp(16px,4vw,40px) 40px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;aspect-ratio:1;max-height:82vh;border:1px solid var(--line);border-radius:12px;background:var(--bg);touch-action:pan-y}
+#ro{font-size:14px;color:var(--mut);margin-top:8px;min-height:1.5em;white-space:pre-wrap;line-height:1.6}
+aside{display:flex;flex-direction:column;gap:16px}
+.box{background:var(--panel);border-radius:12px;padding:16px}
+.h{display:block;font-weight:700;font-size:14px;margin:0 0 8px}
+#expr{width:100%}
+.err{color:var(--pt);font-size:14px;min-height:1.4em;margin:6px 0 0}
+.row{display:grid;grid-template-columns:2.4em minmax(0,1fr) 3.6em;align-items:center;gap:10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
+.xrow{display:grid;grid-template-columns:2.4em minmax(0,1fr) 6em;align-items:center;gap:10px;margin:4px 0}
+.xrow input[type=number]{width:100%;padding:8px}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#play{background:var(--acc);border-color:var(--acc);color:#101418;min-width:110px}
+.chk{display:flex;gap:10px;align-items:center;min-height:40px}
+.chk input{width:20px;height:20px;accent-color:var(--curve)}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+#preset{width:100%}
+.tm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tm input{width:6em}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+details ul{margin:0;padding-left:1.2em;font-size:15px}
+details li{margin:4px 0}
+details code{background:var(--bg);padding:1px 5px;border-radius:4px}
+</style>
+<main>
+<section>
+<canvas id="cv" aria-label="Plot of the curve z(t)"></canvas>
+<div id="ro" class="mono"></div>
+</section>
+
+<aside>
+<div class="box">
+<div id="f1"><label class="h" for="e1"><span class="dot" style="background:var(--b1)"></span>Body 1: z₁(t) =</label>
+<input type="text" id="e1" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off">
+<p class="err" id="r1" role="status"></p></div>
+<div id="f2"><label class="h" for="e2"><span class="dot" style="background:var(--b2)"></span>Body 2: z₂(t) =</label>
+<input type="text" id="e2" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off">
+<p class="err" id="r2" role="status"></p></div>
+<div id="f3"><label class="h" for="e3"><span class="dot" style="background:var(--b3)"></span>Body 3 (outer): z₃(t) =</label>
+<input type="text" id="e3" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off">
+<p class="err" id="r3" role="status"></p></div>
+<label class="h" for="preset" style="margin-top:6px">Presets</label>
+<select id="preset"></select>
+</div>
+
+<div class="box">
+<span class="h">Bodies</span>
+<div class="btns"><button id="n1" type="button" aria-pressed="false">1 body</button><button id="n2" type="button" aria-pressed="false">2 bodies</button><button id="n3" type="button" aria-pressed="false">3 bodies</button></div>
+</div>
+
+<div class="box">
+<span class="h">Starting positions (xᵢ, 0)</span>
+<div class="xrow" id="xr1"><label for="x1" class="mono">x₁</label><input type="range" id="x1r" min="-3" max="3" step="0.01" aria-label="x1 slider"><input type="number" id="x1" step="0.01"></div>
+<div class="xrow" id="xr2"><label for="x2" class="mono">x₂</label><input type="range" id="x2r" min="-3" max="3" step="0.01" aria-label="x2 slider"><input type="number" id="x2" step="0.01"></div>
+<div class="xrow" id="xr3"><label for="x3" class="mono">x₃</label><input type="range" id="x3r" min="-3" max="3" step="0.01" aria-label="x3 slider"><input type="number" id="x3" step="0.01"></div>
+<p class="note" id="xn"></p>
+<div class="btns" id="balB" style="margin-top:8px"><button id="bal" type="button">Balance: x₃ = −(x₁ + x₂)</button></div>
+<p class="note">Write x1, x2, x3 in the formulas. In the R4 preset each body starts exactly at (xᵢ, 0): the pair's centre starts at (x₁ + x₂)/2 and its half-separation is (x₁ − x₂)/2.</p>
+</div>
+
+<div class="box">
+<div class="btns">
+<button id="play" type="button">▶ Play</button>
+<button id="rst" type="button">Back to start</button>
+</div>
+<div class="row" style="margin-top:12px"><label for="t">t</label><input type="range" id="t" min="0" max="1" step="0.001" value="0"><output id="to" class="mono">0</output></div>
+<div class="row"><label for="spd">speed</label><input type="range" id="spd" min="0.25" max="3" step="0.25" value="1"><output id="spdo">1×</output></div>
+<div class="tm" style="margin-top:8px"><label for="tm">t goes from 0 to</label><input type="number" id="tm" min="0.1" step="0.5" value="2"><span>π</span></div>
+</div>
+
+<div class="box">
+<span class="h">Parameters</span>
+<div class="row"><label for="a" class="mono">a</label><input type="range" id="a" min="-2" max="2" step="0.01"><output id="ao" class="mono"></output></div>
+<div class="row"><label for="b" class="mono">b</label><input type="range" id="b" min="-2" max="2" step="0.01"><output id="bo" class="mono"></output></div>
+<div class="row"><label for="k" class="mono">k</label><input type="range" id="k" min="-12" max="12" step="1"><output id="ko" class="mono"></output></div>
+<div class="row"><label for="n" class="mono">n</label><input type="range" id="n" min="-12" max="12" step="1"><output id="no" class="mono"></output></div>
+<p class="note">k and n are whole numbers, so curves built from e^(ikt) close up after t = 2π. In the R4 preset, k − 1 is the number of loops each pair body makes.</p>
+</div>
+
+<div class="box">
+<label class="chk"><input type="checkbox" id="trail" checked> Draw the curves as the bodies move</label>
+<label class="chk"><input type="checkbox" id="vel"> Show the velocity arrows</label>
+<label class="chk"><input type="checkbox" id="link"> Connect the bodies with lines</label>
+<div class="btns" style="margin-top:8px">
+<button id="png" type="button">Save picture (PNG)</button>
+<button id="cp" type="button">Copy formulas</button>
+</div>
+<p class="note" id="msg">Saving a picture works when this file is open in your own browser.</p>
+</div>
+
+<div class="box">
+<details>
+<summary>How to type expressions</summary>
+<ul>
+<li><code>i</code> is the imaginary unit, <code>t</code> is the variable, <code>e</code> and <code>pi</code> are constants.</li>
+<li>Put exponents in brackets: <code>e^(5it)</code>, not <code>e^5it</code>.</li>
+<li>You can leave out the times sign: <code>a e^(ikt)</code> means a · e^(i·k·t).</li>
+<li>Parameters: <code>a</code>, <code>b</code>, <code>k</code>, <code>n</code> and the starting positions <code>x1</code>, <code>x2</code>, <code>x3</code>.</li>
+<li>Functions: <code>exp sin cos tan sinh cosh sqrt log abs arg conj re im</code>, always with brackets, like <code>cos(kt)</code>.</li>
+<li>Also allowed: <code>+ - * / ^</code> and round brackets.</li>
+</ul>
+</details>
+</div>
+</aside>
+</main>
+<span id="probe" style="display:none"></span>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const PI=Math.PI,KEY='complex-curve-plotter-v1';
+//P0
+const C={
+add:(p,q)=>[p[0]+q[0],p[1]+q[1]],
+sub:(p,q)=>[p[0]-q[0],p[1]-q[1]],
+mul:(p,q)=>[p[0]*q[0]-p[1]*q[1],p[0]*q[1]+p[1]*q[0]],
+div:(p,q)=>{const d=q[0]*q[0]+q[1]*q[1];return[(p[0]*q[0]+p[1]*q[1])/d,(p[1]*q[0]-p[0]*q[1])/d]},
+exp:p=>{const r=Math.exp(p[0]);return[r*Math.cos(p[1]),r*Math.sin(p[1])]},
+log:p=>[Math.log(Math.hypot(p[0],p[1])),Math.atan2(p[1],p[0])],
+sin:p=>[Math.sin(p[0])*Math.cosh(p[1]),Math.cos(p[0])*Math.sinh(p[1])],
+cos:p=>[Math.cos(p[0])*Math.cosh(p[1]),-Math.sin(p[0])*Math.sinh(p[1])],
+sinh:p=>[Math.sinh(p[0])*Math.cos(p[1]),Math.cosh(p[0])*Math.sin(p[1])],
+cosh:p=>[Math.cosh(p[0])*Math.cos(p[1]),Math.sinh(p[0])*Math.sin(p[1])],
+sqrt:p=>{const r=Math.sqrt(Math.hypot(p[0],p[1])),h=Math.atan2(p[1],p[0])/2;return[r*Math.cos(h),r*Math.sin(h)]}
+};
+C.tan=p=>C.div(C.sin(p),C.cos(p));
+C.pow=(p,q)=>{
+if(q[1]===0&&Number.isInteger(q[0])&&Math.abs(q[0])<=64){let r=[1,0];for(let j=0;j<Math.abs(q[0]);j++)r=C.mul(r,p);return q[0]<0?C.div([1,0],r):r}
+if(p[0]===0&&p[1]===0)return[0,0];
+return C.exp(C.mul(q,C.log(p)))};
+const FN={exp:C.exp,sin:C.sin,cos:C.cos,tan:C.tan,sinh:C.sinh,cosh:C.cosh,sqrt:C.sqrt,log:C.log,ln:C.log,
+abs:p=>[Math.hypot(p[0],p[1]),0],arg:p=>[Math.atan2(p[1],p[0]),0],conj:p=>[p[0],-p[1]],re:p=>[p[0],0],im:p=>[p[1],0]};
+const NAMES=Object.keys(FN).concat(['x1','x2','x3','pi','π','e','i','t','a','b','k','n']).sort((u,v)=>v.length-u.length);
+function lex(s){
+s=s.toLowerCase().replace(/[×·]/g,'*').replace(/−/g,'-');
+const out=[];let j=0;
+while(j<s.length){
+const ch=s[j];
+if(/\s/.test(ch)){j++;continue}
+const m=/^(\d+\.?\d*|\.\d+)/.exec(s.slice(j));
+if(m){out.push({k:'num',v:parseFloat(m[0])});j+=m[0].length;continue}
+if('+-*/^()'.includes(ch)){out.push({k:'op',v:ch});j++;continue}
+if(/[a-zπ]/.test(ch)){const rest=s.slice(j),nm=NAMES.find(w=>rest.startsWith(w));
+if(!nm)throw Error('I don\u2019t know "'+ch+'". Use t, i, e, pi, a, b, k, n, x1, x2, x3 or a function name.');
+out.push({k:'id',v:nm});j+=nm.length;continue}
+throw Error('I can\u2019t read "'+ch+'".')}
+return out}
+function parse(s){
+const T=lex(s);let p=0;
+if(!T.length)throw Error('Type an expression for z(t).');
+const isOp=v=>T[p]&&T[p].k==='op'&&T[p].v===v;
+const startsPrimary=()=>T[p]&&(T[p].k!=='op'||T[p].v==='(');
+function expr(){let l=term();while(isOp('+')||isOp('-')){const o=T[p++].v,r=term(),L=l;l=o==='+'?e=>C.add(L(e),r(e)):e=>C.sub(L(e),r(e))}return l}
+function term(){let l=unary();for(;;){let o,r;if(isOp('*')||isOp('/')){o=T[p++].v;r=unary()}else if(startsPrimary()){o='*';r=power()}else break;const L=l;l=o==='*'?e=>C.mul(L(e),r(e)):e=>C.div(L(e),r(e))}return l}
+function unary(){if(isOp('-')){p++;const u=unary();return e=>{const z=u(e);return[0-z[0],0-z[1]]}}if(isOp('+')){p++;return unary()}return power()}
+function power(){const b=primary();if(isOp('^')){p++;const x=unary();if(b.isE)return e=>C.exp(x(e));return e=>C.pow(b(e),x(e))}return b}
+function closeB(){if(!isOp(')'))throw Error('A bracket is not closed.');p++}
+function primary(){
+const tk=T[p];
+if(!tk)throw Error('The expression ends too early.');
+if(tk.k==='num'){p++;const z=[tk.v,0];return()=>z}
+if(tk.k==='op'&&tk.v==='('){p++;const x=expr();closeB();return x}
+if(tk.k==='id'){p++;const v=tk.v;
+if(FN[v]){if(!isOp('('))throw Error('Put brackets after '+v+', like '+v+'(t).');p++;const x=expr();closeB();const f=FN[v];return e=>f(x(e))}
+if(v==='pi'||v==='π'){const z=[PI,0];return()=>z}
+if(v==='e'){const z=[Math.E,0],f=()=>z;f.isE=true;return f}
+if(v==='i'){const z=[0,1];return()=>z}
+return e=>[e[v],0]}
+throw Error('Unexpected "'+tk.v+'".')}
+const f=expr();
+if(p<T.length)throw Error(T[p].v===')'?'There is an extra closing bracket.':'Unexpected "'+T[p].v+'".');
+return f}
+//P1
+const KEY2='complex-curve-plotter-v2';
+const D3=['(x1 + x2)/2 e^(it) + (x1 - x2)/2 e^(ikt)','(x1 + x2)/2 e^(it) - (x1 - x2)/2 e^(ikt)','x3 e^(it)'];
+const S={ex:D3.slice(),x:[1.35,.65,-2],a:.35,b:.2,k:5,n:-3,tm:2,spd:1,trail:true,vel:false,u:0,play:false,N:3,link:true};
+const P=[
+{name:'Broucke R4 style: looping pair + outer body',ex:D3,x:[1.35,.65,-2],k:5,N:3},
+{name:'Binary pair only (bodies 1 and 2)',ex:D3,x:[1.35,.65,-2],k:5,N:2},
+{name:'4 loops on a circle (one body)',ex:['e^(it) + a e^(ikt)'],a:.35,k:5,N:1},
+{name:'Two bodies on one curve, half a loop apart',ex:['e^(it) + a e^(ikt)','e^(i(t + pi)) + a e^(ik(t + pi))'],a:.35,k:5,N:2},
+{name:'Small circle spins backward',ex:['e^(it) + a e^(-ikt)'],a:.35,k:3,N:1},
+{name:'Cardioid (cusp when a = 1/k)',ex:['e^(it) + a e^(ikt)'],a:.5,k:2,N:1},
+{name:'Rose',ex:['cos(kt) e^(it)'],k:4,N:1},
+{name:'Three circles (epicycles)',ex:['e^(it) + a e^(ikt) + b e^(int)'],a:.3,k:7,b:.15,n:-5,N:1},
+{name:'Lissajous figure',ex:['cos(kt) + i sin(nt)'],k:3,n:2,N:1},
+{name:'Spiral',ex:['e^((a + i) t)'],a:.08,tm:6,N:1}];
+$('preset').innerHTML='<option value="">Custom</option>'+P.map((q,j)=>'<option value="'+j+'">'+q.name+'</option>').join('');
+const F=[null,null,null],PT=[[],[],[]];let R=1,vmax=1,dirty=true;
+const env={t:0,a:0,b:0,k:0,n:0,x1:0,x2:0,x3:0};
+const setEnv=()=>{env.a=S.a;env.b=S.b;env.k=S.k;env.n=S.n;env.x1=S.x[0];env.x2=S.x[1];env.x3=S.x[2]};
+const evf=(f,t)=>{env.t=t;return f(env)};
+function tryParse(src,id){try{const g=parse(src);setEnv();env.t=.3;if(!Array.isArray(g(env)))throw Error('Could not evaluate.');$(id).textContent='';return g}catch(x){$(id).textContent=x.message;return null}}
+function compile(){for(let j=0;j<3;j++){const g=tryParse(S.ex[j],'r'+(j+1));if(g)F[j]=g}sample()}
+function samp(f,T,N){const p=new Array(N+1);let m=0,v=0;
+for(let j=0;j<=N;j++){const z=evf(f,T*j/N);p[j]=z;if(isFinite(z[0])&&isFinite(z[1]))m=Math.max(m,Math.abs(z[0]),Math.abs(z[1]))}
+const dt=T/N;for(let j=1;j<=N;j++){const s=Math.hypot(p[j][0]-p[j-1][0],p[j][1]-p[j-1][1])/dt;if(isFinite(s))v=Math.max(v,s)}
+return{p,m,v}}
+function sample(){
+setEnv();const T=S.tm*PI,N=Math.min(8000,Math.round(1500*Math.max(1,S.tm/2)));let m=0,v=0;
+for(let j=0;j<3;j++){if(j<S.N&&F[j]){const r=samp(F[j],T,N);PT[j]=r.p;m=Math.max(m,r.m);v=Math.max(v,r.v)}else PT[j]=[]}
+R=m>1e-9?m*1.15:1;vmax=v||1;dirty=true}
+const cv=$('cv'),cx=cv.getContext('2d'),probe=$('probe');
+const col=v=>{probe.style.color='var('+v+')';return getComputedStyle(probe).color};
+const nice=x=>String(Number(x.toPrecision(6)));
+const fc=z=>z[0].toFixed(3)+(z[1]<0?' − ':' + ')+Math.abs(z[1]).toFixed(3)+'i';
+const okz=z=>isFinite(z[0])&&isFinite(z[1])&&Math.abs(z[0])<1e6&&Math.abs(z[1])<1e6;
+function draw(){
+const w=cv.clientWidth,h=cv.clientHeight,d=window.devicePixelRatio||1;
+if(!w||!h)return;
+if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+cx.setTransform(d,0,0,d,0,0);
+cx.fillStyle=col('--bg');cx.fillRect(0,0,w,h);
+const s=Math.min(w,h)/2/R,X=x=>w/2+x*s,Y=y=>h/2-y*s;
+const raw=R/4,mag=10**Math.floor(Math.log10(raw)),fr=raw/mag,st=(fr<1.5?1:fr<3.5?2:fr<7.5?5:10)*mag;
+const xr=w/2/s,yr=h/2/s;
+cx.lineWidth=1;cx.strokeStyle=col('--grid');cx.beginPath();
+for(let g=Math.ceil(-xr/st)*st;g<=xr;g+=st){cx.moveTo(X(g),0);cx.lineTo(X(g),h)}
+for(let g=Math.ceil(-yr/st)*st;g<=yr;g+=st){cx.moveTo(0,Y(g));cx.lineTo(w,Y(g))}
+cx.stroke();
+cx.strokeStyle=col('--axis');cx.beginPath();cx.moveTo(0,Y(0));cx.lineTo(w,Y(0));cx.moveTo(X(0),0);cx.lineTo(X(0),h);cx.stroke();
+cx.fillStyle=col('--mut');cx.font='12px Manrope, system-ui, sans-serif';
+for(let g=Math.ceil(-xr/st)*st;g<=xr;g+=st){if(Math.abs(g)>st/2)cx.fillText(nice(g),X(g)+3,Y(0)+14)}
+for(let g=Math.ceil(-yr/st)*st;g<=yr;g+=st){if(Math.abs(g)>st/2)cx.fillText(nice(g)+'i',X(0)+5,Y(g)-4)}
+const B=[];for(let j=0;j<S.N;j++)if(F[j]&&PT[j].length)B.push({j,f:F[j],P:PT[j]});
+if(!B.length){$('ro').textContent='';return}
+const T=S.tm*PI,t=S.u*T;
+const path=(Q,cnt,c,lw)=>{cx.strokeStyle=c;cx.lineWidth=lw;cx.lineJoin='round';cx.lineCap='round';cx.beginPath();let up=true;
+for(let i=0;i<=cnt&&i<Q.length;i++){const z=Q[i];if(!okz(z)){up=true;continue}const x=X(z[0]),y=Y(z[1]);if(up){cx.moveTo(x,y);up=false}else cx.lineTo(x,y)}cx.stroke()};
+const bc=B.map(b=>col('--b'+(b.j+1))),cc=S.N===1?[col('--curve')]:bc,faint=col('--faint');
+if(S.trail)B.forEach(b=>path(b.P,b.P.length-1,faint,2));
+B.forEach((b,i)=>path(b.P,S.trail?Math.round(S.u*(b.P.length-1)):b.P.length-1,cc[i],2.5));
+setEnv();const zs=B.map(b=>evf(b.f,t));
+if(S.link&&B.length>1&&zs.every(okz)){cx.strokeStyle=col('--mut');cx.lineWidth=1.5;cx.setLineDash([5,4]);cx.beginPath();zs.forEach((z,i)=>i?cx.lineTo(X(z[0]),Y(z[1])):cx.moveTo(X(z[0]),Y(z[1])));if(B.length>2)cx.closePath();cx.stroke();cx.setLineDash([])}
+if(S.vel)B.forEach((b,i)=>{const z=zs[i];if(!okz(z))return;const hh=1e-4,p1=evf(b.f,t+hh),p0=evf(b.f,t-hh),v=[(p1[0]-p0[0])/(2*hh),(p1[1]-p0[1])/(2*hh)],k=.35*R/vmax;
+const x0=X(z[0]),y0=Y(z[1]),x1=X(z[0]+v[0]*k),y1=Y(z[1]+v[1]*k),an=Math.atan2(y1-y0,x1-x0);
+cx.strokeStyle=bc[i];cx.fillStyle=bc[i];cx.lineWidth=2.5;cx.beginPath();cx.moveTo(x0,y0);cx.lineTo(x1,y1);cx.stroke();
+cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x1-10*Math.cos(an-.4),y1-10*Math.sin(an-.4));cx.lineTo(x1-10*Math.cos(an+.4),y1-10*Math.sin(an+.4));cx.closePath();cx.fill()});
+cx.font='700 13px Manrope, system-ui, sans-serif';
+zs.forEach((z,i)=>{if(!okz(z))return;const x=X(z[0]),y=Y(z[1]);cx.fillStyle=bc[i];cx.beginPath();cx.arc(x,y,6,0,2*PI);cx.fill();cx.fillText(String(B[i].j+1),x+8,y-8)});
+$('ro').innerHTML='t = '+(t/PI).toFixed(2)+'π'+zs.map((z,i)=>'\n<span style="color:var(--b'+(B[i].j+1)+')">●</span> Body '+(B[i].j+1)+': z'+(B[i].j+1)+' = '+fc(z)).join('');
+$('to').textContent=(t/PI).toFixed(2)+'π'}
+const fp=x=>Number.isInteger(x)?String(x):x.toFixed(2);
+function save(){try{localStorage.setItem(KEY2,JSON.stringify(S))}catch(e){}}
+function playBtn(){$('play').textContent=S.play?'❚❚ Pause':'▶ Play'}
+function xNote(){
+const sum=S.x[0]+S.x[1]+S.x[2];
+$('xn').textContent=S.N<3?'Body '+(S.N===1?'1 starts':'1 and 2 start')+' at the x values above when its formula uses them.':'x₁ + x₂ + x₃ = '+sum.toFixed(2)+(Math.abs(sum)<.005?', so with equal masses the centre of mass is at 0.':'. With equal masses the centre of mass is at 0 only when this is 0.');
+$('balB').style.display=S.N===3?'':'none'}
+function bodiesUI(){
+for(let j=1;j<=3;j++){$('n'+j).setAttribute('aria-pressed',String(S.N===j));$('f'+j).style.display=j<=S.N?'':'none';$('xr'+j).style.display=j<=S.N?'':'none'}
+xNote();dirty=true}
+function syncX(){for(let j=0;j<3;j++){$('x'+(j+1)).value=S.x[j];$('x'+(j+1)+'r').value=S.x[j]}xNote()}
+function syncUI(){
+for(let j=0;j<3;j++)$('e'+(j+1)).value=S.ex[j];
+for(const x of['a','b','k','n']){$(x).value=S[x];$(x+'o').textContent=fp(S[x])}
+$('tm').value=S.tm;$('spd').value=S.spd;$('spdo').textContent=S.spd+'×';
+$('trail').checked=S.trail;$('vel').checked=S.vel;$('link').checked=S.link;$('t').value=S.u;playBtn();syncX();bodiesUI()}
+for(let j=0;j<3;j++){
+$('e'+(j+1)).addEventListener('input',e=>{S.ex[j]=e.target.value;$('preset').value='';compile();save()});
+$('x'+(j+1)).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;S.x[j]=v;$('x'+(j+1)+'r').value=v;xNote();sample();save()});
+$('x'+(j+1)+'r').addEventListener('input',e=>{S.x[j]=+e.target.value;$('x'+(j+1)).value=S.x[j];xNote();sample();save()});
+$('n'+(j+1)).addEventListener('click',()=>{S.N=j+1;bodiesUI();sample();save()})}
+$('bal').addEventListener('click',()=>{S.x[2]=+(-(S.x[0]+S.x[1])).toFixed(4);syncX();sample();save()});
+$('preset').addEventListener('change',e=>{const q=P[+e.target.value];if(!q)return;
+q.ex.forEach((x,j)=>{S.ex[j]=x});if(q.x)S.x=q.x.slice();for(const x of['a','b','k','n'])if(q[x]!==undefined)S[x]=q[x];S.tm=q.tm||2;S.u=0;S.N=q.N||1;
+syncUI();compile();save()});
+for(const x of['a','b','k','n'])$(x).addEventListener('input',e=>{S[x]=+e.target.value;$(x+'o').textContent=fp(S[x]);sample();save()});
+$('tm').addEventListener('input',e=>{const v=+e.target.value;if(v>0){S.tm=v;sample();save()}});
+$('t').addEventListener('input',e=>{S.u=+e.target.value;S.play=false;playBtn();dirty=true;save()});
+$('spd').addEventListener('input',e=>{S.spd=+e.target.value;$('spdo').textContent=S.spd+'×';save()});
+$('trail').addEventListener('change',e=>{S.trail=e.target.checked;dirty=true;save()});
+$('vel').addEventListener('change',e=>{S.vel=e.target.checked;dirty=true;save()});
+$('link').addEventListener('change',e=>{S.link=e.target.checked;dirty=true;save()});
+$('play').addEventListener('click',()=>{S.play=!S.play;if(S.play&&S.u>=.999)S.u=0;playBtn();save()});
+$('rst').addEventListener('click',()=>{S.u=0;$('t').value=0;dirty=true;save()});
+$('png').addEventListener('click',()=>{try{cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orbit.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)})}catch(e){$('msg').textContent='Saving is blocked here. Open the file in your own browser to save pictures.'}});
+$('cp').addEventListener('click',()=>{
+let txt='';for(let j=0;j<S.N;j++)txt+='z'+(j+1)+'(t) = '+S.ex[j]+'\n';
+txt+='(x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', a = '+fp(S.a)+', b = '+fp(S.b)+', k = '+S.k+', n = '+S.n+', 0 ≤ t ≤ '+S.tm+'π)';
+try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Formulas copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}});
+let last=0;
+function frame(ts){const dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;
+if(S.play){S.u=(S.u+dt*S.spd/8)%1;$('t').value=S.u;dirty=true}
+if(dirty){draw();dirty=false}
+requestAnimationFrame(frame)}
+const ro=new ResizeObserver(()=>{dirty=true});ro.observe(cv);
+const mo=new MutationObserver(()=>{dirty=true});mo.observe(document.documentElement,{attributes:true});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{dirty=true})}catch(e){}
+function start(d){
+let o=d&&Array.isArray(d.ex)?d:null;
+if(!o){try{o=JSON.parse(localStorage.getItem(KEY2)||'null')}catch(e){}}
+if(o&&Array.isArray(o.ex))Object.assign(S,o);else S.play=true;
+S.N=[1,2,3].includes(S.N)?S.N:3;
+for(let j=0;j<3;j++){if(typeof S.ex[j]!=='string')S.ex[j]=D3[j];if(!isFinite(S.x[j]))S.x[j]=[1.35,.65,-2][j]}
+syncUI();compile();requestAnimationFrame(frame)}
+const H=window.claude?.hot;
+H?.snapshot?.(()=>S);
+if(H?.ready)H.ready(start);else start(H?.data??{});
+}
+</script>
+</body>
+</html>
