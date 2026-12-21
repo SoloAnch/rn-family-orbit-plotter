@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Complex curve plotter</title>
-<meta name="claude:search" content="A calculator that plots a parametric curve z(t) typed as a complex expression, such as e^(it) + a e^(5it). Sliders change the parameters a, b, k and n, and a play button traces the curve with a moving point and an optional velocity arrow. Up to three bodies, each with its own formula and starting position, such as a looping binary pair and an outer body in a Broucke R4 style three-body picture. A Newton mode solves the equal-mass three-body equations for Broucke R orbits and overlays the fitted circle model. Similar to a graphing calculator, epicycle or trochoid plotter. Works offline as a single HTML file.">
+<meta name="claude:search" content="A calculator that plots a parametric curve z(t) typed as a complex expression, such as e^(it) + a e^(5it). Sliders change the parameters a, b, k and n, and a play button traces the curve with a moving point and an optional velocity arrow. Up to three bodies, each with its own formula and starting position, such as a looping binary pair and an outer body in a Broucke R4 style three-body picture. A Newton mode solves the equal-mass three-body equations for Broucke R orbits and overlays an analytical series solution up to third order, which can also predict starting values from n and T. Similar to a graphing calculator, epicycle or trochoid plotter. Works offline as a single HTML file.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -106,8 +106,12 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 <div class="vrow" style="margin-top:10px"><label for="v1" class="mono">vy₁</label><input type="number" id="v1" step="0.000001"></div>
 <div class="vrow"><label for="v2" class="mono">vy₂</label><input type="number" id="v2" step="0.000001"></div>
 <div class="vrow"><label for="TT" class="mono">T</label><input type="number" id="TT" step="0.000001" min="0.1"></div>
-<p class="note">Equal masses 1 and G = 1. Positions come from x₁ and x₂ above, with x₃ = −(x₁ + x₂) and vy₃ = −(vy₁ + vy₂), as in Broucke's setup. Solved with a fixed-step Runge–Kutta (RK4) method over one period T.</p>
-<label class="chk"><input type="checkbox" id="cm" checked> Show the fitted circle model (dashed)</label>
+<div class="vrow"><label for="nn" class="mono">n</label><input type="number" id="nn" step="1" min="1"></div>
+<p class="note">Equal masses 1 and G = 1. Positions come from x₁ and x₂ above, with x₃ = −(x₁ + x₂) and vy₃ = −(vy₁ + vy₂), as in Broucke's setup. Solved with a fixed-step Runge–Kutta (RK4) method over one period T. n is the number of loops each pair body makes; it is used by the series. The presets R5–R51 are the thesis table values refined to a closure error near 10⁻¹¹ (DOP853); R4 was found by refining the series prediction for n = 4 at the literature period.</p>
+<label class="h" for="ov" style="margin-top:8px">Dashed overlay</label>
+<select id="ov" style="width:100%"><option value="6">Series, 3rd order</option><option value="4">Series, 2nd order</option><option value="2">Series, 1st order</option><option value="fit">Circle fit from the starting velocities</option><option value="none">None</option></select>
+<div class="btns" style="margin-top:8px"><button id="useS" type="button">Use the series starting values</button></div>
+<p class="note mono" id="srInfo" style="white-space:pre-wrap"></p>
 <p class="note mono" id="nwInfo" style="white-space:pre-wrap"></p>
 </div>
 </div>
@@ -227,7 +231,7 @@ return f}
 //P1
 const KEY2='complex-curve-plotter-v2';
 const D3=['(x1 + x2)/2 e^(it) + (x1 - x2)/2 e^(ikt)','(x1 + x2)/2 e^(it) - (x1 - x2)/2 e^(ikt)','x3 e^(it)'];
-const S={ex:D3.slice(),x:[1.35,.65,-2],a:.35,b:.2,k:5,n:-3,tm:2,spd:1,trail:true,vel:false,u:0,play:false,N:3,link:true,nw:false,rn:'0',v:[0.721457,-1.725756],T:5.525768,cm:true};
+const S={ex:D3.slice(),x:[1.35,.65,-2],a:.35,b:.2,k:5,n:-3,tm:2,spd:1,trail:true,vel:false,u:0,play:false,N:3,link:true,nw:false,rn:'R5',v:[0.721457,-1.725756],T:5.525768,ov:'6',nn:5};
 const P=[
 {name:'Broucke R4 style: looping pair + outer body',ex:D3,x:[1.35,.65,-2],k:5,N:3},
 {name:'Binary pair only (bodies 1 and 2)',ex:D3,x:[1.35,.65,-2],k:5,N:2},
@@ -240,8 +244,84 @@ const P=[
 {name:'Lissajous figure',ex:['cos(kt) + i sin(nt)'],k:3,n:2,N:1},
 {name:'Spiral',ex:['e^((a + i) t)'],a:.08,tm:6,N:1}];
 $('preset').innerHTML='<option value="">Custom</option>'+P.map((q,j)=>'<option value="'+j+'">'+q.name+'</option>').join('');
-const RN=[['R5',-0.271277,-0.615068,0.721457,-1.725756,5.525768,-2.184951],['R6',-0.292678,-0.611224,0.768028,-1.762647,5.697145,-2.291965],['R7',-0.358240,-0.701194,0.756880,-1.675473,7.235127,-2.077259],['R8',-0.376472,-0.699251,0.795723,-1.707151,7.407289,-2.160975],['R9',-0.322035,-0.572770,0.918662,-1.917779,5.622309,-2.731440],['R10',-0.400366,-0.686557,0.873187,-1.779535,7.529902,-2.355064],['R13',-0.415595,-0.656516,0.987471,-1.899617,7.382385,-2.693591],['R15',-0.430104,-0.652944,1.046544,-1.953855,7.498218,-2.856448],['R21',-0.474635,-0.664418,1.182237,-2.066546,8.092227,-3.218220],['R27',-0.501161,-0.666980,1.300776,-2.173773,8.406854,-3.584915],['R33',-0.515676,-0.662683,1.410273,-2.279331,8.519037,-3.966114],['R51',-0.541779,-0.654227,1.677740,-2.540144,8.713572,-5.003453]];
-$('rn').innerHTML=RN.map((r,j)=>'<option value="'+j+'">'+r[0]+'  (T = '+r[5]+')</option>').join('')+'<option value="">Custom values</option>';
+const RN=[["R4", 4, -0.247894613945, -0.625385202329, 0.672586488023, -1.683377337254, 5.395841576904], ["R5", 5, -0.271277259092, -0.615068841472, 0.721456402052, -1.725754204628, 5.525785928514], ["R6", 6, -0.29268101065, -0.611229695507, 0.768024723946, -1.762638324523, 5.697227404317], ["R7", 7, -0.358240112898, -0.701194177829, 0.756880000137, -1.675472691344, 7.235132542591], ["R8", 8, -0.376473585723, -0.699254536835, 0.795721234315, -1.70714627521, 7.407346855501], ["R9", 9, -0.322037326658, -0.572774325338, 0.918659182363, -1.917772538626, 5.622367155007], ["R10", 10, -0.40036596907, -0.686557047139, 0.873186857319, -1.779534593329, 7.529902904487], ["R13", 13, -0.415602963963, -0.656527965615, 0.987461746632, -1.899598770986, 7.382591800493], ["R15", 15, -0.430130030996, -0.652982340312, 1.046512759177, -1.95379659287, 7.498886600999], ["R21", 21, -0.474638128921, -0.664422024171, 1.182233337348, -2.066539488311, 8.092307172545], ["R27", 27, -0.501167414408, -0.666989124605, 1.300767261718, -2.173758633931, 8.407025368932], ["R33", 33, -0.515680570711, -0.662689321289, 1.410266313743, -2.279320948618, 8.519155396194], ["R51", 51, -0.54178121143, -0.654229946387, 1.677736753635, -2.540138722398, 8.713625610464]];
+$('rn').innerHTML=RN.map(r=>'<option value="'+r[0]+'">'+r[0]+'  (T = '+r[6].toFixed(6)+')'+(r[0]==='R4'?', found with the series':'')+'</option>').join('')+'<option value="">Custom values</option>';
+const rnFind=nm=>RN.find(r=>r[0]===nm);
+
+const SK=1024,enc=(m,j)=>m*SK+j+512,dmK=k=>Math.floor(k/SK),djK=k=>k%SK-512;
+const sOne=()=>new Map([[enc(0,0),1]]);
+function sAdd(S,T){const o=new Map(S);for(const [k,v] of T)o.set(k,(o.get(k)||0)+v);return o}
+function sScale(S,c){const o=new Map();for(const [k,v] of S)o.set(k,v*c);return o}
+function sMul(S,T,K){const o=new Map();for(const [k1,c1] of S){const m1=dmK(k1),j1=djK(k1);for(const [k2,c2] of T){const m=m1+dmK(k2);if(m>K)continue;const k=enc(m,j1+djK(k2));o.set(k,(o.get(k)||0)+c1*c2)}}return o}
+function sConj(S){const o=new Map();for(const [k,v] of S)o.set(enc(dmK(k),-djK(k)),v);return o}
+function sShift(S,a,b,K){const o=new Map();for(const [k,v] of S){const m=dmK(k)+a;if(m<=K)o.set(enc(m,djK(k)+b),v)}return o}
+function binR(al,r){let o=1;for(let i=0;i<r;i++)o*=(al-i)/(i+1);return o}
+function sPow(S,al,K){let o=sOne(),t=sOne();for(let r=1;r<=K;r++){t=sMul(t,S,K);if(!t.size)break;o=sAdd(o,sScale(t,binR(al,r)))}return o}
+function sRhs(a,A,U,W,K){
+const eta=a/A,kep=sScale(sMul(sPow(U,-.5,K),sPow(sConj(U),-1.5,K),K),-2/a**3);
+const X=sShift(sScale(sMul(sAdd(sOne(),U),sPow(W,-1,K),K),eta),1,0,K),Xb=sConj(X);
+const QQ=sMul(sPow(W,-.5,K),sPow(sConj(W),-1.5,K),K),Xp=[sOne()],Xbp=[sOne()];
+for(let k=1;k<=K;k++){Xp.push(sMul(Xp[k-1],sScale(X,.5),K));Xbp.push(sMul(Xbp[k-1],sScale(Xb,.5),K))}
+let odd=new Map(),even=new Map();
+for(let k=0;k<=K;k++)for(let l=0;l<=K-k;l++){const t=sMul(Xp[k],Xbp[l],K);if(!t.size)continue;const c=binR(-.5,k)*binR(-1.5,l);
+if((k+l)%2)odd=sAdd(odd,sShift(sScale(t,-2*c),0,(k-l-1)/2,K));else even=sAdd(even,sShift(sScale(t,c),0,(k-l)/2,K))}
+return[sAdd(kep,sScale(sMul(QQ,odd,K),1/(a*A*A))),sScale(sMul(QQ,even,K),-3/A**3)]}
+const solve2=(p,q,r,s2,e,f)=>{const d=p*s2-q*r;return[(e*s2-q*f)/d,(p*f-r*e)/d]};
+function sOrders(n,a,A,K){
+const kap=n+1,q=1/a**3,p=3/(2*A**3),U=new Map(),W=new Map();
+for(let m=1;m<=K;m++){const [Fr,FR]=sRhs(a,A,U,W,m),js=new Set();
+for(const M of[Fr,FR])for(const k of M.keys())if(dmK(k)===m&&djK(k)!==0)js.add(Math.abs(djK(k)));
+for(const jj of js){
+let x=solve2((kap+2*n*jj)**2+q,3*q,3*q,(kap-2*n*jj)**2+q,-(Fr.get(enc(m,jj))||0),-(Fr.get(enc(m,-jj))||0));U.set(enc(m,jj),x[0]);U.set(enc(m,-jj),x[1]);
+x=solve2((1+2*n*jj)**2+p,3*p,3*p,(1-2*n*jj)**2+p,-(FR.get(enc(m,jj))||0),-(FR.get(enc(m,-jj))||0));W.set(enc(m,jj),x[0]);W.set(enc(m,-jj),x[1])}}
+const [Fr,FR]=sRhs(a,A,U,W,K);let r0=0,R0=0;
+for(const [k,v] of Fr)if(djK(k)===0)r0+=v;for(const [k,v] of FR)if(djK(k)===0)R0+=v;
+return{U,W,r0,R0}}
+const sCache=new Map();
+function seriesSolve(n,K){
+const key=n+','+K;if(sCache.has(key))return sCache.get(key);
+const kap=n+1;let a=(2/kap**2)**(1/3),A=Math.cbrt(3);
+const f=(a,A)=>{const r=sOrders(n,a,A,K);return[r.r0+kap*kap,r.R0+1]};
+for(let it=0;it<40;it++){const [f1,f2]=f(a,A),h1=a*1e-7,h2=A*1e-7,[g1,g2]=f(a+h1,A),[k1,k2]=f(a,A+h2);
+const d=solve2((g1-f1)/h1,(k1-f1)/h2,(g2-f2)/h1,(k2-f2)/h2,-f1,-f2);a+=d[0];A+=d[1];
+if(!isFinite(a)||!isFinite(A)||a<=0||A<=0)return null;
+if(Math.abs(d[0])<1e-14*a&&Math.abs(d[1])<1e-14*A)break}
+const r=sOrders(n,a,A,K),cu=new Map([[0,1]]),cw=new Map([[0,1]]);
+for(const [k,v] of r.U)cu.set(djK(k),(cu.get(djK(k))||0)+v);for(const [k,v] of r.W)cw.set(djK(k),(cw.get(djK(k))||0)+v);
+const out={a,A,cu,cw};sCache.set(key,out);return out}
+function seriesOrbit(n,T,K){
+const sr=seriesSolve(n,K);if(!sr)return null;
+const W=2*PI/T,L=W**(-2/3),kap=n+1;let r0=0,R0=0,rd=0,Rd=0;
+for(const [j,v] of sr.cu){r0+=v;rd+=(kap+2*n*j)*v}for(const [j,v] of sr.cw){R0+=v;Rd+=(1+2*n*j)*v}
+r0*=L*sr.a;R0*=L*sr.A;rd*=L*sr.a*W;Rd*=L*sr.A*W;
+const pos=t=>{let rx=0,ry=0,Rx=0,Ry=0;
+for(const [j,v] of sr.cu){const ph=(kap+2*n*j)*W*t;rx+=v*Math.cos(ph);ry+=v*Math.sin(ph)}
+for(const [j,v] of sr.cw){const ph=(1+2*n*j)*W*t;Rx+=v*Math.cos(ph);Ry+=v*Math.sin(ph)}
+rx*=L*sr.a;ry*=L*sr.a;Rx*=L*sr.A;Ry*=L*sr.A;
+return[[-Rx/3+rx/2,-Ry/3+ry/2],[-Rx/3-rx/2,-Ry/3-ry/2],[2*Rx/3,2*Ry/3]]};
+return{start:[-R0/3+r0/2,-R0/3-r0/2,-Rd/3+rd/2,-Rd/3-rd/2],pos,eta:sr.a/sr.A}}
+const ordName={2:'1st',4:'2nd',6:'3rd'};
+let needOv=false;
+function buildOverlay(){
+if(!NW){$('srInfo').textContent='';return}
+const P=NW.P,T=NW.T,L=P[0].length-1;let M=null,info='';
+const x1=S.x[0],x2=S.x[1],v1=S.v[0],v2=S.v[1],x3=-(x1+x2);
+if(S.ov==='fit'){const c=(x1+x2)/2,r=(x1-x2)/2;
+if(Math.abs(c)>1e-9&&Math.abs(r)>1e-9){const w=(v1+v2)/(2*c),ka=(v1-v2)/(2*r);M=[[],[],[]];
+for(let i=0;i<=L;i++){const t=T*i/L,A=[c*Math.cos(w*t),c*Math.sin(w*t)],Bq=[r*Math.cos(ka*t),r*Math.sin(ka*t)];
+M[0].push([A[0]+Bq[0],A[1]+Bq[1]]);M[1].push([A[0]-Bq[0],A[1]-Bq[1]]);M[2].push([x3*Math.cos(w*t),x3*Math.sin(w*t)])}
+info='Circle fit: ω = '+w.toFixed(4)+', κ = '+ka.toFixed(4)+'\nLoops per pair body over T: (κ − ω)T/2π = '+((ka-w)*T/(2*PI)).toFixed(3)+'\nTurns of the outer body over T: ωT/2π = '+(w*T/(2*PI)).toFixed(3)}}
+else if(S.ov!=='none'){const K=+S.ov,n=Math.round(S.nn);
+const so=n>=1?seriesOrbit(n,T,K):null;
+if(!so)info='The series could not be computed for this n.';
+else{M=[[],[],[]];let gap=0;
+for(let i=0;i<=L;i++){const z=so.pos(T*i/L);for(let b=0;b<3;b++){M[b].push(z[b]);gap=Math.max(gap,Math.hypot(z[b][0]-P[b][i][0],z[b][1]-P[b][i][1]))}}
+const st=so.start,f6=v=>v.toFixed(9);
+info='Series ('+ordName[K]+' order) for n = '+n+', T = '+T+':\n  x₁ = '+f6(st[0])+', x₂ = '+f6(st[1])+'\n  vy₁ = '+f6(st[2])+', vy₂ = '+f6(st[3])+'\nLargest difference from the current starting values: '+Math.max(Math.abs(st[0]-x1),Math.abs(st[1]-x2),Math.abs(st[2]-v1),Math.abs(st[3]-v2)).toExponential(2)+'\nLargest gap between the series and the solved orbit: '+gap.toExponential(2)+'\nη = a/A = '+so.eta.toFixed(6)}}
+NW.M=M;
+let m=0,vm=0;const all=M?P.concat(M):P;for(const Q of all)for(const z of Q)m=Math.max(m,Math.abs(z[0]),Math.abs(z[1]));
+const ds=T/L;for(const Q of P)for(let i=1;i<Q.length;i++)vm=Math.max(vm,Math.hypot(Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1])/ds);
+R=m*1.15||1;vmax=vm||1;$('srInfo').textContent=info;dirty=true}
 let NW=null,needInt=false;
 function deriv(s,o){for(let j=0;j<6;j++){o[j]=s[6+j];o[6+j]=0}
 for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){const dx=s[2*j]-s[2*i],dy=s[2*j+1]-s[2*i+1],r2=dx*dx+dy*dy,r3=r2*Math.sqrt(r2);
@@ -251,7 +331,7 @@ const x1=S.x[0],x2=S.x[1],v1=S.v[0],v2=S.v[1],T=S.T;
 if(!(T>0)||!isFinite(x1+x2+v1+v2)){NW=null;$('nwInfo').textContent='Enter numbers for x₁, x₂, vy₁, vy₂ and T.';return}
 S.x[2]=-(x1+x2);syncX();
 const s0=[x1,0,x2,0,-(x1+x2),0,0,v1,0,v2,0,-(v1+v2)];
-const steps=Math.min(300000,Math.max(4000,Math.round(T*8000))),h=T/steps,rec=Math.max(1,Math.floor(steps/3000));
+const rec=Math.max(2,Math.min(100,Math.ceil(T*8000/3000))),steps=rec*3000,h=T/steps;
 let s=s0.slice();const k1=new Array(12),k2=new Array(12),k3=new Array(12),k4=new Array(12),y=new Array(12);
 const P=[[],[],[]],push=()=>{for(let j=0;j<3;j++)P[j].push([s[2*j],s[2*j+1]])};push();
 let bad=false;
@@ -265,17 +345,9 @@ if(n%rec===0||n===steps)push()}
 if(bad){NW=null;$('nwInfo').textContent='The bodies came too close and the solver broke down. Check the values.';dirty=true;return}
 let err=0;for(let j=0;j<12;j++)err+=(s[j]-s0[j])**2;err=Math.sqrt(err);
 const x3=-(x1+x2),v3=-(v1+v2),E=.5*(v1*v1+v2*v2+v3*v3)-1/Math.abs(x1-x2)-1/Math.abs(x1-x3)-1/Math.abs(x2-x3);
-const c=(x1+x2)/2,r=(x1-x2)/2;let M=null,info='';
-if(Math.abs(c)>1e-9&&Math.abs(r)>1e-9){
-const w=(v1+v2)/(2*c),ka=(v1-v2)/(2*r),L=P[0].length-1;M=[[],[],[]];
-for(let i=0;i<=L;i++){const t=T*i/L,A=[c*Math.cos(w*t),c*Math.sin(w*t)],Bq=[r*Math.cos(ka*t),r*Math.sin(ka*t)];
-M[0].push([A[0]+Bq[0],A[1]+Bq[1]]);M[1].push([A[0]-Bq[0],A[1]-Bq[1]]);M[2].push([x3*Math.cos(w*t),x3*Math.sin(w*t)])}
-info='\nFitted circle model: ω = '+w.toFixed(4)+', κ = '+ka.toFixed(4)+'\nLoops per pair body over T: (κ − ω)T/2π = '+((ka-w)*T/(2*PI)).toFixed(3)+'\nTurns of the outer body over T: ωT/2π = '+(w*T/(2*PI)).toFixed(3)}
-let m=0,vm=0;const all=M?P.concat(M):P;for(const Q of all)for(const z of Q)m=Math.max(m,Math.abs(z[0]),Math.abs(z[1]));
-const ds=T/(P[0].length-1);for(const Q of P)for(let i=1;i<Q.length;i++)vm=Math.max(vm,Math.hypot(Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1])/ds);
-NW={P,M,T};R=m*1.15||1;vmax=vm||1;
-$('nwInfo').textContent='Energy E = '+E.toFixed(6)+'\nClosure error after T: '+err.toExponential(2)+info;
-dirty=true}
+NW={P,M:null,T};
+$('nwInfo').textContent='Energy E = '+E.toFixed(6)+'\nClosure error after T: '+err.toExponential(2);
+buildOverlay()}
 const F=[null,null,null],PT=[[],[],[]];let R=1,vmax=1,dirty=true;
 const env={t:0,a:0,b:0,k:0,n:0,x1:0,x2:0,x3:0};
 const setEnv=()=>{env.a=S.a;env.b=S.b;env.k=S.k;env.n=S.n;env.x1=S.x[0];env.x2=S.x[1];env.x3=S.x[2]};
@@ -320,7 +392,7 @@ if(S.nw){
 if(!NW){$('ro').textContent='';return}
 const L=NW.P[0].length-1,i=Math.round(S.u*L),ds=NW.T/L,i0=Math.max(0,i-1),i1=Math.min(L,i+1);
 B=[0,1,2].map(j=>{const Q=NW.P[j],a=Q[i0],b=Q[i1],dd=(i1-i0)*ds;return{j,P:Q,z:Q[i],v:[(b[0]-a[0])/dd,(b[1]-a[1])/dd]}});
-if(S.cm&&NW.M){cx.setLineDash([4,5]);NW.M.forEach((Q,j)=>path(Q,Q.length-1,col('--b'+(j+1)),1.5));cx.setLineDash([])}
+if(NW.M){cx.setLineDash([4,5]);NW.M.forEach((Q,j)=>path(Q,Q.length-1,col('--b'+(j+1)),1.5));cx.setLineDash([])}
 tl=(S.u*NW.T).toFixed(3);lab='t = '+tl+' of T = '+NW.T}
 else{
 const T=S.tm*PI,t=S.u*T,hh=1e-4;setEnv();
@@ -359,7 +431,7 @@ function syncUI(){
 for(let j=0;j<3;j++)$('e'+(j+1)).value=S.ex[j];
 for(const x of['a','b','k','n']){$(x).value=S[x];$(x+'o').textContent=fp(S[x])}
 $('tm').value=S.tm;$('spd').value=S.spd;$('spdo').textContent=S.spd+'×';
-$('trail').checked=S.trail;$('vel').checked=S.vel;$('link').checked=S.link;$('t').value=S.u;$('nw').checked=S.nw;$('cm').checked=S.cm;$('rn').value=S.rn;$('v1').value=S.v[0];$('v2').value=S.v[1];$('TT').value=S.T;playBtn();syncX();bodiesUI()}
+$('trail').checked=S.trail;$('vel').checked=S.vel;$('link').checked=S.link;$('t').value=S.u;$('nw').checked=S.nw;$('ov').value=S.ov;$('nn').value=S.nn;$('rn').value=S.rn;$('v1').value=S.v[0];$('v2').value=S.v[1];$('TT').value=S.T;playBtn();syncX();bodiesUI()}
 for(let j=0;j<3;j++){
 $('e'+(j+1)).addEventListener('input',e=>{S.ex[j]=e.target.value;$('preset').value='';compile();save()});
 $('x'+(j+1)).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;if(S.nw){S.rn='';$('rn').value=''}S.x[j]=v;$('x'+(j+1)+'r').value=v;xNote();sample();save()});
@@ -380,18 +452,24 @@ $('play').addEventListener('click',()=>{S.play=!S.play;if(S.play&&S.u>=.999)S.u=
 $('rst').addEventListener('click',()=>{S.u=0;$('t').value=0;dirty=true;save()});
 $('png').addEventListener('click',()=>{try{cv.toBlob(b=>{if(!b)return;const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='orbit.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)})}catch(e){$('msg').textContent='Saving is blocked here. Open the file in your own browser to save pictures.'}});
 $('cp').addEventListener('click',()=>{
-let txt='';if(S.nw){txt='Newton mode: x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', vy1 = '+S.v[0]+', vy2 = '+S.v[1]+', vy3 = '+(-(S.v[0]+S.v[1]))+', T = '+S.T+'\n'+$('nwInfo').textContent;try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Values copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}return}
+let txt='';if(S.nw){txt='Newton mode: x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', vy1 = '+S.v[0]+', vy2 = '+S.v[1]+', vy3 = '+(-(S.v[0]+S.v[1]))+', T = '+S.T+', n = '+S.nn+'\n'+$('nwInfo').textContent+'\n'+$('srInfo').textContent;try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Values copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}return}
 for(let j=0;j<S.N;j++)txt+='z'+(j+1)+'(t) = '+S.ex[j]+'\n';
 txt+='(x1 = '+S.x[0]+', x2 = '+S.x[1]+', x3 = '+S.x[2]+', a = '+fp(S.a)+', b = '+fp(S.b)+', k = '+S.k+', n = '+S.n+', 0 ≤ t ≤ '+S.tm+'π)';
 try{navigator.clipboard.writeText(txt).then(()=>{$('msg').textContent='Formulas copied.'},()=>{$('msg').textContent='Copying is blocked here.'})}catch(e){$('msg').textContent='Copying is blocked here.'}});
 $('nw').addEventListener('change',e=>{S.nw=e.target.checked;S.u=0;$('t').value=0;bodiesUI();if(S.nw)needInt=true;else{sample()}save()});
-$('rn').addEventListener('change',e=>{S.rn=e.target.value;const r=RN[+S.rn];if(S.rn!==''&&r){S.x[0]=r[1];S.x[1]=r[2];S.v=[r[3],r[4]];S.T=r[5];$('v1').value=r[3];$('v2').value=r[4];$('TT').value=r[5];S.u=0;$('t').value=0}needInt=true;save()});
+$('rn').addEventListener('change',e=>{S.rn=e.target.value;const r=rnFind(S.rn);if(r){S.nn=r[1];S.x[0]=r[2];S.x[1]=r[3];S.v=[r[4],r[5]];S.T=r[6];$('nn').value=r[1];$('v1').value=r[4];$('v2').value=r[5];$('TT').value=r[6];S.u=0;$('t').value=0}needInt=true;save()});
 for(const [id,fn] of [['v1',v=>{S.v[0]=v}],['v2',v=>{S.v[1]=v}],['TT',v=>{S.T=v}]])$(id).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isFinite(v))return;fn(v);S.rn='';$('rn').value='';needInt=true;save()});
-$('cm').addEventListener('change',e=>{S.cm=e.target.checked;dirty=true;save()});
+$('ov').addEventListener('change',e=>{S.ov=e.target.value;needOv=true;save()});
+$('nn').addEventListener('input',e=>{const v=parseInt(e.target.value,10);if(!(v>=1))return;S.nn=v;needOv=true;save()});
+$('useS').addEventListener('click',()=>{const K=['2','4','6'].includes(S.ov)?+S.ov:6,so=seriesOrbit(Math.round(S.nn),S.T,K);
+if(!so){$('srInfo').textContent='The series could not be computed for this n.';return}
+const st=so.start;S.x[0]=+st[0].toFixed(12);S.x[1]=+st[1].toFixed(12);S.v=[+st[2].toFixed(12),+st[3].toFixed(12)];S.rn='';$('rn').value='';
+$('v1').value=S.v[0];$('v2').value=S.v[1];syncX();S.u=0;$('t').value=0;needInt=true;save()});
 let last=0;
 function frame(ts){const dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;
 if(S.play){S.u=(S.u+dt*S.spd/8)%1;$('t').value=S.u;dirty=true}
-if(needInt){needInt=false;integrate()}
+if(needInt){needInt=false;needOv=false;integrate()}
+if(needOv){needOv=false;buildOverlay()}
 if(dirty){draw();dirty=false}
 requestAnimationFrame(frame)}
 const ro=new ResizeObserver(()=>{dirty=true});ro.observe(cv);
@@ -403,7 +481,8 @@ if(!o){try{o=JSON.parse(localStorage.getItem(KEY2)||'null')}catch(e){}}
 if(o&&Array.isArray(o.ex))Object.assign(S,o);else S.play=true;
 S.N=[1,2,3].includes(S.N)?S.N:3;
 for(let j=0;j<3;j++){if(typeof S.ex[j]!=='string')S.ex[j]=D3[j];if(!isFinite(S.x[j]))S.x[j]=[1.35,.65,-2][j]}
-if(!Array.isArray(S.v)||S.v.length<2)S.v=[0.721457,-1.725756];if(!(S.T>0))S.T=5.525768;
+if(!Array.isArray(S.v)||S.v.length<2)S.v=[0.721457,-1.725756];if(!['6','4','2','fit','none'].includes(S.ov))S.ov='6';if(!(S.nn>=1))S.nn=5;
+if(/^\d+$/.test(String(S.rn))){S.rn=['R5','R6','R7','R8','R9','R10','R13','R15','R21','R27','R33','R51'][+S.rn]||''}if(!(S.T>0))S.T=5.525768;
 syncUI();compile();if(S.nw)needInt=true;requestAnimationFrame(frame)}
 const H=window.claude?.hot;
 H?.snapshot?.(()=>S);
